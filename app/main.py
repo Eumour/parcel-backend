@@ -1,6 +1,11 @@
 from fastapi import FastAPI
 
-app = FastAPI(title="Parcel Backend", version="0.1.0")
+from app import models  # noqa: F401
+from app.database import Base, engine
+
+app = FastAPI(title="Parcel Backend", version="0.2.0")
+
+Base.metadata.create_all(bind=engine)
 
 
 @app.get("/")
