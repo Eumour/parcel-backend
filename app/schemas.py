@@ -44,3 +44,8 @@ class PackageOut(BaseModel):
     inbound_time: datetime
     outbound_time: datetime | None
     remark: str | None
+
+
+class PackageList(BaseModel):
+    total: int
+    items: list[PackageOut]
