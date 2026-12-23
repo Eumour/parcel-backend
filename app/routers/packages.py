@@ -1,10 +1,18 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user, require_admin
-from app.models import Package, STATUS_PENDING, User
+from app.models import (
+    Package,
+    PickupRecord,
+    STATUS_PENDING,
+    STATUS_PICKED,
+    User,
+)
 from app.schemas import PackageCreate, PackageList, PackageOut
 
 router = APIRouter(prefix="/packages", tags=["packages"])
@@ -54,3 +62,39 @@ def list_packages(
     total = query.count()
     items = query.order_by(Package.id.desc()).offset((page - 1) * size).limit(size).all()
     return {"total": total, "items": items}
+
+
+@router.post("/{package_id}/pickup", response_model=PackageOut)
+def pickup_package(
+    package_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # with_for_update: SELECT ... FOR UPDATE，锁住这一行，直到事务结束
+    package = (
+        db.query(Package)
+        .filter(Package.id == package_id)
+        .with_for_update()
+        .first()
+    )
+    if package is None:
+        raise HTTPException(status_code=404, detail="包裹不存在")
+    if package.status != STATUS_PENDING:
+        raise HTTPException(status_code=409, detail="包裹当前状态不可取件")
+
+    package.status = STATUS_PICKED
+    package.outbound_time = datetime.now()
+
+    record = PickupRecord(
+        package_id=package.id,
+        operator_id=current_user.id,
+    )
+    db.add(record)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="该包裹已取件")
+
+    db.refresh(package)
+    return package
