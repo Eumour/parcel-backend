@@ -7,3 +7,6 @@ pydantic-settings
 pyjwt
 bcrypt
 python-dotenv
+httpx2
+
+pytest
